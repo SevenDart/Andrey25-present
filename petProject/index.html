@@ -1,0 +1,485 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>РАЗДАВАЙ, ПРОСТИТУКА!</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="app">
+    <section class="panel">
+      <h1>РАЗДАВАЙ, ПРОСТИТУКА!</h1>
+      <div class="stats">
+        <div class="stat">
+          <div class="label">КРУТКИ</div>
+          <div class="value rolls" id="rollsValue">0</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="machine">
+        <div class="pointer"></div>
+        <div class="track" id="track"></div>
+      </div>
+      <div class="controls">
+        <button id="rollBtn">КРУТИ</button>
+        <div class="promo-row">
+          <input id="promoInput" placeholder="ПИХАЙ СЮДА ДЕНЬГИ" autocomplete="off" />
+          <button id="promoBtn">ДОДЕП</button>
+        </div>
+        <div class="hint" id="promoHint"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="sub" style="margin-top:0">КУШ</div>
+      <div class="obtained" id="obtainedList"></div>
+    </section>
+  </main>
+
+  <div class="overlay" id="overlay">
+    <div class="modal">
+      <h2 id="winTitle">ТЕБЕ ВЫПАЛО:</h2>
+      <img id="winImage" class="win-image" alt="Won gift" />
+      <p id="winDesc"></p>
+      <button id="closeOverlay">Гуд!</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const LS_KEYS = {
+        rolls: "giftcase.rolls",
+        obtained: "giftcase.obtained",
+        usedCodes: "giftcase.usedCodes"
+      };
+
+      const regularGifts = [
+        { id: "gift-1", name: "ЯЗЗЗЗЗЗЬ!", rarity: "common", desc: "Это что за тяги??? БАРХАТНЫЕ ТЯГИ", image: "images/real_gifts/gift1.jpg" },
+        { id: "gift-2", name: "Рукопожатие", rarity: "common", desc: "Крепкий, мужской х...", image: "images/real_gifts/gift02.jpg" },
+        { id: "gift-3", name: "ЗИРО", rarity: "common", desc: "А хули ты хотел?", image: "images/real_gifts/gift03.png" },
+        { id: "gift-4", name: "ТЫ ДУРАК", rarity: "rare", desc: "От сердца и почек дарю вам цветочек", image: "images/real_gifts/gift04.jpg" },
+        { id: "gift-5", name: "БАКСЫ", rarity: "rare", desc: "Не просри их", image: "images/real_gifts/gift2.jpg" },
+        { id: "gift-6", name: "ОДНОРУКИЙ БАНДИТ", rarity: "rare", desc: "Можешь поиграть у себя в кармане", image: "images/real_gifts/gift3.jpg" },
+        { id: "gift-7", name: "ДУЛЯ", rarity: "rare", desc: "Персонально от легенды", image: "images/real_gifts/gift05.jpg" },
+        { id: "gift-8", name: "МАЙКА", rarity: "rare", desc: "Стоят два мужика перед казино, один в трусах, другой без. Второй первому: \"Вот за что я тебя уважаю, Михалыч, умеешь вовремя остановиться...\" ", image: "images/real_gifts/gift4.jpg" },
+        { id: "gift-9", name: "ДАЙ ПЯТЬ", rarity: "rare", desc: "Сел на пенек, гони касарь!", image: "images/real_gifts/gift06.jpeg" },
+      ];
+
+      const specialGift = {
+        id: "gift-special",
+        name: "ГРЯЗНЫЕ НАУШНИКИ",
+        rarity: "legendary",
+        desc: "Они будут нашептывать тебе похабщину",
+        image: "images/real_gifts/gift5.jpg"
+      };
+
+      const fakeTemplate = [
+        { id: "fake-1", image: "images/fake_gifts/fake1.jpg" },
+        { id: "fake-2", image: "images/fake_gifts/fake2.webp" },
+        { id: "fake-3", image: "images/fake_gifts/fake3.jpg" },
+        { id: "fake-4", image: "images/fake_gifts/fake4.jpg" },
+        { id: "fake-5", image: "images/fake_gifts/fake5.webp" },
+        { id: "fake-6", image: "images/fake_gifts/fake6.webp" },
+        { id: "fake-7", image: "images/fake_gifts/fake7.jpg" },
+        { id: "fake-8", image: "images/fake_gifts/fake8.jpg" },
+        { id: "fake-9", image: "images/fake_gifts/fake9.jpg" },
+        { id: "fake-10", image: "images/fake_gifts/fake10.jpg" },
+        { id: "fake-11", image: "images/fake_gifts/fake11.jpg" },
+        { id: "fake-12", image: "images/fake_gifts/fake12.jpg" }
+      ];
+
+      const promocodes = {
+        FREESPIN: 1,
+        HUI: 1,
+        WINWIN: 1,
+        DEP: 1,
+        OCHKO: 1,
+        ANDREI: 1,
+        ANDREY25: 1,
+        POSOSI: 1,
+        BOBRCITY: 1,
+        UKRAINKA: 1,
+        CHEERFULBRUSH: 1,
+        CHEATER: 100,
+      };
+
+      const state = {
+        rolls: 0,
+        obtained: [],
+        usedCodes: [],
+        spinning: false,
+        offsetX: 0,
+        dragStartX: 0,
+        dragStartOffsetX: 0,
+        isDragging: false
+      };
+
+      const els = {
+        track: document.getElementById("track"),
+        rollsValue: document.getElementById("rollsValue"),
+        rollBtn: document.getElementById("rollBtn"),
+        promoInput: document.getElementById("promoInput"),
+        promoBtn: document.getElementById("promoBtn"),
+        promoHint: document.getElementById("promoHint"),
+        obtainedList: document.getElementById("obtainedList"),
+        overlay: document.getElementById("overlay"),
+        winTitle: document.getElementById("winTitle"),
+        winImage: document.getElementById("winImage"),
+        winDesc: document.getElementById("winDesc"),
+        closeOverlay: document.getElementById("closeOverlay"),
+        machine: document.querySelector(".machine")
+      };
+
+      function loadState() {
+        try {
+          const rolls = Number(localStorage.getItem(LS_KEYS.rolls));
+          const obtained = JSON.parse(localStorage.getItem(LS_KEYS.obtained) || "[]");
+          const usedCodes = JSON.parse(localStorage.getItem(LS_KEYS.usedCodes) || "[]");
+          state.rolls = Number.isFinite(rolls) && rolls > 0 ? Math.floor(rolls) : 0;
+          state.obtained = Array.isArray(obtained) ? obtained : [];
+          state.usedCodes = Array.isArray(usedCodes) ? usedCodes : [];
+        } catch (e) {
+          state.rolls = 0;
+          state.obtained = [];
+          state.usedCodes = [];
+        }
+      }
+
+      function saveState() {
+        localStorage.setItem(LS_KEYS.rolls, String(state.rolls));
+        localStorage.setItem(LS_KEYS.obtained, JSON.stringify(state.obtained));
+        localStorage.setItem(LS_KEYS.usedCodes, JSON.stringify(state.usedCodes));
+      }
+
+      function getRemainingRegular() {
+        return regularGifts.filter(g => !state.obtained.includes(g.id));
+      }
+
+      function getNextRealGift() {
+        return regularGifts.find(g => !state.obtained.includes(g.id)) || null;
+      }
+
+      function isSpecialUnlockedNow() {
+        return getRemainingRegular().length === 0 && !state.obtained.includes(specialGift.id);
+      }
+
+      function getTargetPool() {
+        if (isSpecialUnlockedNow()) return [specialGift];
+        const nextGift = getNextRealGift();
+        return nextGift ? [nextGift] : [];
+      }
+
+      function getDisplayRealPool() {
+        if (isSpecialUnlockedNow()) return [specialGift];
+        return getRemainingRegular();
+      }
+
+      function buildTrackItems() {
+        const realPool = getDisplayRealPool();
+        const sequence = [];
+        const fakeCount = Math.max(8, fakeTemplate.length);
+        const obtainableGift = getTargetPool()[0] || null;
+
+        for (let i = 0; i < realPool.length; i++) {
+          const realGift = realPool[i];
+          sequence.push({
+            type: obtainableGift && realGift.id === obtainableGift.id ? "real" : "fake",
+            ref: realGift
+          });
+          sequence.push({ type: "fake", ref: fakeTemplate[i % fakeTemplate.length] });
+          sequence.push({ type: "fake", ref: fakeTemplate[(i + 5) % fakeTemplate.length] });
+        }
+
+        for (let i = 0; i < fakeCount; i++) {
+          sequence.push({ type: "fake", ref: fakeTemplate[i % fakeTemplate.length] });
+        }
+
+        const extended = [];
+        const loops = 5;
+        for (let r = 0; r < loops; r++) {
+          for (let k = 0; k < sequence.length; k++) extended.push(sequence[k]);
+        }
+        return extended;
+      }
+
+      function renderTrack() {
+        const items = buildTrackItems();
+        els.track.innerHTML = "";
+        items.forEach((it, idx) => {
+          const div = document.createElement("div");
+          div.className = "gift";
+          div.dataset.kind = it.type;
+          div.dataset.id = it.ref.id;
+          div.dataset.index = String(idx);
+
+          const img = document.createElement("img");
+          img.className = "gift-image";
+          img.src = it.ref.image;
+          img.alt = it.ref.name || (it.type === "real" ? "Real gift" : "Gift preview");
+          img.loading = "lazy";
+          img.onerror = function () {
+            img.style.display = "none";
+          };
+
+          div.appendChild(img);
+          els.track.appendChild(div);
+        });
+        els.track.style.transform = "translateX(0px)";
+        state.offsetX = 0;
+      }
+
+      function renderObtained() {
+        const allReal = regularGifts.concat([specialGift]);
+        const obtained = allReal.filter(g => state.obtained.includes(g.id));
+        els.obtainedList.innerHTML = "";
+        if (obtained.length === 0) {
+          const row = document.createElement("div");
+          row.className = "gift-line";
+          row.innerHTML = "<span>ПУСТЫЕ КАРМАНЫ</span><small>Последний хуй без соли доедаем...</small>";
+          els.obtainedList.appendChild(row);
+        } else {
+          obtained.forEach(g => {
+            const row = document.createElement("div");
+            row.className = "gift-line";
+            row.innerHTML = "<span><img src='" + g.image + "' alt='" + g.name + "' class='obtained-thumb' /> " + g.name + "</span><small>ЗАЛУТАНО</small>";
+            els.obtainedList.appendChild(row);
+          });
+        }
+      }
+
+      function renderStats() {
+        els.rollsValue.textContent = String(state.rolls);
+        els.rollBtn.disabled = state.rolls <= 0 || state.spinning || getTargetPool().length === 0;
+      }
+
+      function setPromoHint(text, kind) {
+        els.promoHint.textContent = text;
+        els.promoHint.className = "hint" + (kind ? " " + kind : "");
+      }
+
+      function applyPromo() {
+        const code = (els.promoInput.value || "").trim().toUpperCase();
+        if (!code) {
+          setPromoHint("ГОНИ МОНЕТУ, ШИЗИК", "err");
+          return;
+        }
+        if (!Object.prototype.hasOwnProperty.call(promocodes, code)) {
+          setPromoHint("ХИТРЫМ ЕВРЕЯМ - ХИТРЫЙ ХУЙ.", "err");
+          return;
+        }
+        if (state.usedCodes.includes(code)) {
+          setPromoHint("ИДИ ПОСОСИ СЕБЕ ХУЙ, ТЫ ЗАЕБАЛ УЖЕ.", "err");
+          return;
+        }
+        const amount = promocodes[code];
+        state.rolls += amount;
+        state.usedCodes.push(code);
+        saveState();
+        renderObtained();
+        renderStats();
+        setPromoHint("ЗАЛУПИЛИ ТЕБЕ +" + amount + " КРУТОК", "ok");
+        els.promoInput.value = "";
+      }
+
+      function findClosestRealIndex(items, fromIdx) {
+        let bestIdx = -1;
+        let bestDist = Number.MAX_SAFE_INTEGER;
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].dataset.kind !== "real") continue;
+          const d = Math.abs(i - fromIdx);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        return bestIdx;
+      }
+
+      function getEasing(type) {
+        if (type === "easeOutQuint") {
+          return function (p) {
+            return 1 - Math.pow(1 - p, 5);
+          };
+        }
+        if (type === "easeInOutCubic") {
+          return function (p) {
+            return p < 0.5
+              ? 4 * p * p * p
+              : 1 - Math.pow(-2 * p + 2, 3) / 2;
+          };
+        }
+        return function (p) {
+          return 1 - Math.pow(1 - p, 3);
+        };
+      }
+
+      function getTrackBounds() {
+        const machineWidth = els.machine ? els.machine.clientWidth : 0;
+        const trackWidth = els.track ? els.track.scrollWidth : 0;
+        const minX = Math.min(0, machineWidth - trackWidth - 14);
+        return {
+          minX,
+          maxX: 0
+        };
+      }
+
+      function clampTrackOffset(x) {
+        const bounds = getTrackBounds();
+        return Math.max(bounds.minX, Math.min(bounds.maxX, x));
+      }
+
+      function setTrackOffset(x) {
+        const nextX = clampTrackOffset(x);
+        els.track.style.transform = "translateX(" + nextX + "px)";
+        state.offsetX = nextX;
+      }
+
+      function animateTo(targetX, durationMs, easingType) {
+        return new Promise(resolve => {
+          const start = performance.now();
+          const fromX = state.offsetX;
+          const delta = clampTrackOffset(targetX) - fromX;
+          const easing = getEasing(easingType);
+          function tick(now) {
+            const p = Math.min(1, (now - start) / durationMs);
+            const x = fromX + delta * easing(p);
+            setTrackOffset(x);
+            if (p < 1) requestAnimationFrame(tick);
+            else resolve();
+          }
+          requestAnimationFrame(tick);
+        });
+      }
+
+      function getItemTargetOffset(itemEl) {
+        if (!itemEl || !els.machine) return 0;
+        const machineRect = els.machine.getBoundingClientRect();
+        const itemRect = itemEl.getBoundingClientRect();
+        const machineCenterX = machineRect.left + (machineRect.width / 2);
+        const itemCenterX = itemRect.left + (itemRect.width / 2);
+        return state.offsetX + (machineCenterX - itemCenterX);
+      }
+
+      async function doRoll() {
+        if (state.spinning || state.rolls <= 0) return;
+        const candidates = getTargetPool();
+        if (candidates.length === 0) return;
+
+        state.spinning = true;
+        state.isDragging = false;
+        state.rolls -= 1;
+        renderStats();
+        saveState();
+
+        renderTrack();
+        const items = Array.from(els.track.children);
+
+        const minIndex = Math.floor(items.length * 0.45);
+        const maxIndex = Math.floor(items.length * 0.85);
+        const landingIdx = Math.floor(Math.random() * (maxIndex - minIndex + 1)) + minIndex;
+        const targetItem = items[landingIdx];
+
+        const targetX = getItemTargetOffset(targetItem);
+        const spinDuration = 2200 + Math.floor(Math.random() * 1800);
+        await animateTo(targetX, spinDuration, "easeOutQuint");
+
+        let winIdx = landingIdx;
+        if (targetItem && targetItem.dataset.kind === "fake") {
+          const nearestReal = findClosestRealIndex(items, landingIdx);
+          if (nearestReal !== -1) {
+            winIdx = nearestReal;
+            const correctedX = getItemTargetOffset(items[nearestReal]);
+            const correctionDistance = Math.abs(correctedX - state.offsetX);
+            const correctionDuration = Math.max(850, Math.min(1500, 700 + correctionDistance * 0.9));
+            await animateTo(correctedX, correctionDuration, "easeInOutCubic");
+          }
+        }
+
+        const winnerEl = items[winIdx];
+        let winGift = null;
+        if (winnerEl && winnerEl.dataset.kind === "real") {
+          const id = winnerEl.dataset.id;
+          winGift = regularGifts.find(g => g.id === id) || (id === specialGift.id ? specialGift : null);
+        }
+
+        if (!winGift) {
+          const fallbackPool = getTargetPool();
+          winGift = fallbackPool[0] || null;
+        }
+
+        if (winGift && !state.obtained.includes(winGift.id)) {
+          state.obtained.push(winGift.id);
+        }
+
+        saveState();
+        renderObtained();
+        renderStats();
+
+        if (winGift) {
+          els.winTitle.textContent = "ТЕБЕ ВЫПАЛО: " + winGift.name;
+          els.winImage.src = winGift.image;
+          els.winImage.alt = winGift.name;
+          els.winDesc.textContent = winGift.desc;
+          els.overlay.classList.add("show");
+        }
+
+        state.spinning = false;
+        renderStats();
+      }
+
+      function bindEvents() {
+        els.rollBtn.addEventListener("click", doRoll);
+        els.promoBtn.addEventListener("click", applyPromo);
+        els.promoInput.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") applyPromo();
+        });
+        els.closeOverlay.addEventListener("click", function () {
+          els.overlay.classList.remove("show");
+          renderTrack();
+        });
+        els.overlay.addEventListener("click", function (e) {
+          if (e.target === els.overlay) {
+            els.overlay.classList.remove("show");
+            renderTrack();
+          }
+        });
+        if (els.machine) {
+          els.machine.addEventListener("touchstart", function (e) {
+            if (state.spinning || !e.touches.length) return;
+            state.isDragging = true;
+            state.dragStartX = e.touches[0].clientX;
+            state.dragStartOffsetX = state.offsetX;
+          }, { passive: true });
+
+          els.machine.addEventListener("touchmove", function (e) {
+            if (!state.isDragging || state.spinning || !e.touches.length) return;
+            const deltaX = e.touches[0].clientX - state.dragStartX;
+            setTrackOffset(state.dragStartOffsetX + deltaX);
+          }, { passive: true });
+
+          els.machine.addEventListener("touchend", function () {
+            state.isDragging = false;
+          });
+
+          els.machine.addEventListener("touchcancel", function () {
+            state.isDragging = false;
+          });
+        }
+      }
+
+      function init() {
+        loadState();
+        bindEvents();
+        renderTrack();
+        renderObtained();
+        renderStats();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
